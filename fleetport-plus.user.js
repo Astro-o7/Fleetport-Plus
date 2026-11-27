@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Fleetport Plus
 // @namespace    fleetport-plus
-// @version      4.0
+// @version      4.1
 // @description  Compactere weergave + vertraging-hulp voor het Fleetport chauffeursportaal. Verstuurt zelf niets.
 // @match        https://www.fleetport.eu/myadmin/*
 // @updateURL    https://raw.githubusercontent.com/Astro-o7/Fleetport-Plus/main/fleetport-plus.user.js
@@ -32,7 +32,7 @@
   // ---------- status-badge (laat zien dat het script draait, en fouten) ----------
   const fppBadge = document.createElement('div');
   fppBadge.style.cssText = 'position:fixed;right:8px;top:8px;z-index:100001;background:#f28c00;color:#fff;font:600 11px sans-serif;padding:3px 8px;border-radius:10px;opacity:.85';
-  fppBadge.textContent = 'FP+ 4.0';
+  fppBadge.textContent = 'FP+ 4.1';
   (document.body || document.documentElement).appendChild(fppBadge);
   let fppHadErr = false;
   const DOT = 'position:fixed;right:2px;top:2px;z-index:100001;width:10px;height:10px;padding:10px;background:#f28c00;background-clip:content-box;border-radius:50%;opacity:.7';
@@ -413,25 +413,17 @@
   }
   } catch (e) { fppErr(e); }
 
-  // ---------- 0. Herinnering: vertragingen nog niet berekend of nog open ----------
+  // ---------- 0. Herinnering: alleen op de dag zelf (Mijn Journeys van die datum) ----------
   try {
-    if (!/\/delays/.test(path)) {
-      const p2 = (n) => String(n).padStart(2, '0'), today = new Date(); let msg = '', link = '';
-      let open = 0; Object.keys(localStorage).filter((k) => /^fpp-q-\d+$/.test(k)).forEach((k) => { try { open += JSON.parse(localStorage.getItem(k)).filter((x) => !x.done).length; } catch (e) {} });
-      for (let i = 0; i < 7 && !msg; i++) {
-        const d = new Date(today); d.setDate(d.getDate() - i);
-        const dk = `${p2(d.getDate())}-${p2(d.getMonth() + 1)}-${d.getFullYear()}`;
-        if (!localStorage.getItem('fpp-ev-' + dk) || localStorage.getItem('fpp-dqs-' + dk) === '1') continue;
-        let done = []; try { done = JSON.parse(localStorage.getItem('fpp-done-' + dk) || '[]'); } catch (e) {}
-        const n = +localStorage.getItem('fpp-rides-' + dk) || 0;
-        if (i === 0 && (!n || done.length < n)) continue; // vandaag nog bezig
-        msg = `Vertragingen van ${i === 0 ? 'vandaag' : i === 1 ? 'gisteren' : dk} nog niet berekend`; link = `/myadmin/fleet-driver-pages/journeys?date=${d.getFullYear()}-${p2(d.getMonth() + 1)}-${p2(d.getDate())}`;
-      }
-      if (!msg && open) { msg = `Nog ${open} klaargezette vertraging${open > 1 ? 'en' : ''} invullen`; link = '/myadmin/fleet-driver-pages/journeys'; }
-      if (msg) {
-        const b = document.createElement('a'); b.href = link; b.className = 'fpp-remind';
-        b.style.cssText = 'display:block;background:#c62828;color:#fff !important;font:700 14px sans-serif;padding:10px 14px;text-align:center;text-decoration:none';
-        b.textContent = msg + ' · tik om te openen';
+    const dIn = /\/fleet-driver-pages\/journeys\/?$/.test(path) && $$('input').find((i) => /^\d{2}-\d{2}-\d{4}$/.test((i.value || '').trim()));
+    const dk = dIn && dIn.value.trim();
+    if (dk && localStorage.getItem('fpp-ev-' + dk) && localStorage.getItem('fpp-dqs-' + dk) !== '1') {
+      let done = []; try { done = JSON.parse(localStorage.getItem('fpp-done-' + dk) || '[]'); } catch (e) {}
+      const n = +localStorage.getItem('fpp-rides-' + dk) || 0;
+      if (n && done.length >= n) {
+        const b = document.createElement('div'); b.className = 'fpp-remind';
+        b.style.cssText = 'background:#c62828;color:#fff !important;font:700 14px sans-serif;padding:10px 14px;text-align:center';
+        b.textContent = 'Vertragingen van deze dag nog niet berekend';
         document.body.insertBefore(b, document.body.firstChild);
       }
     }
