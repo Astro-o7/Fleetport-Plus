@@ -5,7 +5,7 @@ Tampermonkey-script dat het Fleetport-chauffeursportaal overzichtelijker maakt o
 ## Installeren
 
 1. Installeer Tampermonkey en zet "Allow User Scripts" (of de ontwikkelaarsmodus) aan.
-2. Open deze link: https://raw.githubusercontent.com/Astro-o7/fleetport-plus/main/fleetport-plus.user.js
+2. Open deze link: https://raw.githubusercontent.com/Astro-o7/Fleetport-Plus/main/fleetport-plus.user.js
 3. Tik op **Installeren**.
 
 Tampermonkey zoekt zelf naar nieuwe versies, standaard één keer per dag. Je kunt het ook meteen laten zoeken met "Zoek naar updates".

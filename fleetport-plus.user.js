@@ -4,8 +4,8 @@
 // @version      3.8
 // @description  Compactere weergave + vertraging-hulp voor het Fleetport chauffeursportaal. Verstuurt zelf niets.
 // @match        https://www.fleetport.eu/myadmin/*
-// @updateURL    https://raw.githubusercontent.com/Astro-o7/fleetport-plus/main/fleetport-plus.user.js
-// @downloadURL  https://raw.githubusercontent.com/Astro-o7/fleetport-plus/main/fleetport-plus.user.js
+// @updateURL    https://raw.githubusercontent.com/Astro-o7/Fleetport-Plus/main/fleetport-plus.user.js
+// @downloadURL  https://raw.githubusercontent.com/Astro-o7/Fleetport-Plus/main/fleetport-plus.user.js
 // @run-at       document-idle
 // @grant        GM_xmlhttpRequest
 // @grant        GM.xmlHttpRequest
