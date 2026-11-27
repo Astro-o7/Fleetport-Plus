@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Fleetport Plus
 // @namespace    fleetport-plus
-// @version      3.9
+// @version      4.0
 // @description  Compactere weergave + vertraging-hulp voor het Fleetport chauffeursportaal. Verstuurt zelf niets.
 // @match        https://www.fleetport.eu/myadmin/*
 // @updateURL    https://raw.githubusercontent.com/Astro-o7/Fleetport-Plus/main/fleetport-plus.user.js
@@ -32,7 +32,7 @@
   // ---------- status-badge (laat zien dat het script draait, en fouten) ----------
   const fppBadge = document.createElement('div');
   fppBadge.style.cssText = 'position:fixed;right:8px;top:8px;z-index:100001;background:#f28c00;color:#fff;font:600 11px sans-serif;padding:3px 8px;border-radius:10px;opacity:.85';
-  fppBadge.textContent = 'FP+ 3.9';
+  fppBadge.textContent = 'FP+ 4.0';
   (document.body || document.documentElement).appendChild(fppBadge);
   let fppHadErr = false;
   const DOT = 'position:fixed;right:2px;top:2px;z-index:100001;width:10px;height:10px;padding:10px;background:#f28c00;background-clip:content-box;border-radius:50%;opacity:.7';
@@ -439,12 +439,15 @@
 
   // ---------- 1d. Datum kiezen: < dag > met grote knoppen ----------
   css(`
-    .fpp-datebar { display:flex; gap:8px; align-items:stretch; margin:4px 0 12px; }
-    .fpp-datebar button, .fpp-datebar .mid { min-height:56px; border:1px solid #e2e5ea; border-radius:14px; background:#fff; color:#1f2937; }
-    .fpp-datebar button { width:56px; flex:none; display:flex; flex-direction:column; align-items:center; justify-content:center; padding:0; }
+    .fpp-datebar { display:flex; gap:6px; align-items:stretch; flex:1 1 auto; min-width:0; }
+    .fpp-daterow { display:flex !important; gap:8px; align-items:stretch; width:100%; margin:4px 0 12px; flex-wrap:nowrap !important; }
+    .fpp-daterow > * { margin:0 !important; }
+    .fpp-full { flex:0 0 100% !important; width:100% !important; box-sizing:border-box; }
+    .fpp-datebar button, .fpp-datebar .mid { min-height:52px; border:1px solid #e2e5ea; border-radius:14px; background:#fff; color:#1f2937; }
+    .fpp-datebar button { width:46px; flex:none; display:flex; flex-direction:column; align-items:center; justify-content:center; padding:0; }
     .fpp-datebar button small { font-size:11px; color:#a85a00; font-weight:700; }
     .fpp-datebar .mid { flex:1; position:relative; display:flex; flex-direction:column; align-items:center; justify-content:center; }
-    .fpp-datebar .mid b { font-size:17px; } .fpp-datebar .mid small { font-size:12px; color:#666; }
+    .fpp-datebar .mid { min-width:0; } .fpp-datebar .mid b { font-size:16px; white-space:nowrap; } .fpp-datebar .mid small { font-size:12px; color:#666; }
     .fpp-datebar .mid input { position:absolute; inset:0; opacity:0; width:100%; height:100%; }
     .fpp-tmr { font-size:14px; } .fpp-tmr > b { font-size:16px; display:block; margin-bottom:4px; } .fpp-tmr a { color:#a85a00; font-weight:700; }
     .fpp-datebar .fpp-i { width:26px; height:26px; }
@@ -469,10 +472,13 @@
       const chev = (deg) => I.chev.replace('<svg', `<svg style="transform:rotate(${deg}deg)"`);
       const bar = document.createElement('div'); bar.className = 'fpp-datebar';
       bar.innerHTML = `<button type="button" data-d="-1" aria-label="Vorige dag">${chev(90)}</button>
-        <label class="mid"><b>${esc(cur.toLocaleDateString('nl-NL', { weekday: 'long', day: 'numeric', month: 'long' }).replace(/^./, (c) => c.toUpperCase()))}</b><small>${rel || `<span class="today">Naar vandaag</span>`}</small><input class="fpp-dinp" type="date" value="${ymd(cur)}"></label>
+        <label class="mid"><b>${esc(cur.toLocaleDateString('nl-NL', { weekday: 'short', day: 'numeric', month: 'short' }).replace(/\./g, '').replace(/^./, (c) => c.toUpperCase()))}</b><small>${rel || `<span class="today">Naar vandaag</span>`}</small><input class="fpp-dinp" type="date" value="${ymd(cur)}"></label>
         <button type="button" data-d="1" aria-label="Volgende dag">${chev(-90)}<small></small></button>`;
       grp.style.display = 'none'; if (fw) fw.style.display = 'none';
-      row.parentElement.insertBefore(bar, row);
+      // in dezelfde rij als 'Start werktijd': compact, en die knop blijft in beeld
+      row.classList.add('fpp-daterow'); row.insertBefore(bar, row.firstChild);
+      const after = (html) => { row.insertAdjacentHTML('afterend', html); const el = row.nextElementSibling; el.classList.add('fpp-full'); return el; };
+      bar.fppAfter = after;
       $$('[data-d]', bar).forEach((b) => (b.onclick = () => go(plus(+b.dataset.d))));
       $('input', bar).onchange = (e) => { if (e.target.value) go(new Date(e.target.value + 'T12:00')); };
       const td = $('.today', bar); if (td) td.onclick = (e) => { e.preventDefault(); go(new Date()); };
@@ -482,14 +488,14 @@
         $('[data-d="1"] small', bar).textContent = n ? n + (n > 1 ? ' ritten' : ' rit') : '';
         if (diff === 0 && new Date().getHours() >= 15) tomorrowCard(h, n, bar, ymd(plus(1)));
       }).catch(() => {});
-      if (!$('table tbody tr')) bar.insertAdjacentHTML('afterend', `<div style="text-align:center;color:#666;padding:18px;background:#fff;border:1px solid #e2e5ea;border-radius:14px;margin-bottom:12px">Geen ritten op deze dag</div>`);
+      if (!$('table tbody tr')) after(`<div style="text-align:center;color:#666;padding:18px;background:#fff;border:1px solid #e2e5ea;border-radius:14px;margin-bottom:12px">Geen ritten op deze dag</div>`);
     }
   }
   } catch (e) { fppErr(e); }
 
   // Avondcheck: wat staat er morgen klaar
   async function tomorrowCard(h, n, bar, ymdT) {
-    if (!n) { bar.insertAdjacentHTML('afterend', `<div class="fpp-card fpp-tmr"><b>Morgen geen ritten</b><a href="?date=${ymdT}">Bekijk morgen</a></div>`); return; }
+    if (!n) { bar.fppAfter(`<div class="fpp-card fpp-tmr"><b>Morgen geen ritten</b><a href="?date=${ymdT}">Bekijk morgen</a></div>`); return; }
     const doc = new DOMParser().parseFromString(h, 'text/html');
     const vt = (doc.body.textContent.match(/Vertrektijd:\s*(\d{1,2}:\d{2})/) || [])[1];
     const rows = Array.from(doc.querySelectorAll('table tbody tr')).filter((tr) => tr.querySelectorAll('td').length >= 8);
@@ -498,20 +504,19 @@
       const td = Array.from(tr.querySelectorAll('td')); const plate = txt(td[0].querySelector('a') || td[0]).replace(/^NL\s*/, '').replace(/[^\w-]/g, '');
       const tips = td.map(tipsIn).reduce((a, b) => a.concat(b), []).join(' ');
       const f = flagsOf(tips).map((x) => x.label.toLowerCase());
-      if (f.length) lines.push(`${f.join(' + ')} bij ${esc(plate)}`);
+      if (f.length) lines.push(`${f.join(' + ').replace(/^./, (x) => x.toUpperCase())} bij ${esc(plate)}`);
       const w = (txt(td[7]) || txt(td[4])).match(/(\d{1,2}:\d{2})\s*-\s*(\d{1,2}:\d{2})/);
-      if (w && toMin(w[2]) - toMin(w[1]) <= 180) lines.push(`tijdvak ${w[1]}–${w[2]} bij ${esc(plate)}`);
+      if (w && toMin(w[2]) - toMin(w[1]) <= 180) lines.push(`Krap tijdvak ${w[1]}–${w[2]} bij ${esc(plate)}`);
     });
     let bus = '';
     const ml = doc.querySelector('a[href*="/map"]');
     if (ml) try { const p = parseDayPlan(new DOMParser().parseFromString(await (await fetch(ml.getAttribute('href'), { credentials: 'same-origin' })).text(), 'text/html')); const st = p && p.legs[0] && p.legs[0].steps[0]; if (st) bus = `${st.dep} ${st.line}`; } catch (e) {}
     const prep = +(localStorage.getItem('fpp-prep') || 45);
-    const c = document.createElement('div'); c.className = 'fpp-card fpp-tmr';
+    const c = bar.fppAfter('<div class="fpp-card fpp-tmr"></div>');
     c.innerHTML = `<b>Morgen · ${n} rit${n > 1 ? 'ten' : ''}${vt ? ` · vertrek ${vt}` : ''}</b>
       ${vt ? `<div>Wekker rond <b>${hhmm(toMin(vt) - prep)}</b> <a href="#" data-prep>(${prep} min voor vertrek)</a></div>` : ''}
       ${bus ? `<div>Eerste OV: ${esc(bus)}</div>` : ''}${lines.map((l) => `<div>${l}</div>`).join('')}
       <a href="?date=${ymdT}">Bekijk morgen</a>`;
-    bar.insertAdjacentElement('afterend', c);
     const pp = $('[data-prep]', c); if (pp) pp.onclick = (e) => { e.preventDefault(); const v = prompt('Hoeveel minuten voor vertrek wil je opstaan?', prep); if (v && +v > 0) { localStorage.setItem('fpp-prep', String(+v)); c.remove(); tomorrowCard(h, n, bar, ymdT); } };
   }
 
