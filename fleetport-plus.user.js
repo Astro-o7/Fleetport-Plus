@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Fleetport Plus
 // @namespace    fleetport-plus
-// @version      3.8
+// @version      3.9
 // @description  Compactere weergave + vertraging-hulp voor het Fleetport chauffeursportaal. Verstuurt zelf niets.
 // @match        https://www.fleetport.eu/myadmin/*
 // @updateURL    https://raw.githubusercontent.com/Astro-o7/Fleetport-Plus/main/fleetport-plus.user.js
@@ -32,7 +32,7 @@
   // ---------- status-badge (laat zien dat het script draait, en fouten) ----------
   const fppBadge = document.createElement('div');
   fppBadge.style.cssText = 'position:fixed;right:8px;top:8px;z-index:100001;background:#f28c00;color:#fff;font:600 11px sans-serif;padding:3px 8px;border-radius:10px;opacity:.85';
-  fppBadge.textContent = 'FP+ 3.8';
+  fppBadge.textContent = 'FP+ 3.9';
   (document.body || document.documentElement).appendChild(fppBadge);
   let fppHadErr = false;
   const DOT = 'position:fixed;right:2px;top:2px;z-index:100001;width:10px;height:10px;padding:10px;background:#f28c00;background-clip:content-box;border-radius:50%;opacity:.7';
@@ -452,12 +452,15 @@
   `);
   try {
   if (path.includes('/fleet-driver-pages/journeys') && !path.endsWith('/map')) {
-    const fw = $$('a').find((a) => /Filters wissen/.test(txt(a)));
-    if (fw && fw.previousElementSibling) {
+    // op de telefoon toont Fleetport 'Filters wissen' alleen als icoon: zoek daarom het datumveld zelf
+    const di = $$('input').find((i) => /^\d{2}-\d{2}-\d{4}$/.test((i.value || '').trim()));
+    const grp = di && di.parentElement, row = grp && grp.parentElement;
+    if (row) {
+      const fw = $$('a', row).find((a) => /\/fleet-driver-pages\/journeys\/?$/.test(a.getAttribute('href') || ''));
       const p2 = (n) => String(n).padStart(2, '0');
       const ymd = (d) => `${d.getFullYear()}-${p2(d.getMonth() + 1)}-${p2(d.getDate())}`;
-      const q = new URLSearchParams(location.search).get('date');
-      const cur = q && /^\d{4}-\d{2}-\d{2}$/.test(q) ? new Date(q + 'T12:00') : new Date();
+      const dv = di.value.trim().split('-');
+      const cur = new Date(+dv[2], +dv[1] - 1, +dv[0], 12);
       const plus = (n) => { const d = new Date(cur); d.setDate(d.getDate() + n); return d; };
       const go = (d) => { location.href = location.pathname + '?date=' + ymd(d); };
       const t0 = new Date(); t0.setHours(12, 0, 0, 0);
@@ -468,8 +471,7 @@
       bar.innerHTML = `<button type="button" data-d="-1" aria-label="Vorige dag">${chev(90)}</button>
         <label class="mid"><b>${esc(cur.toLocaleDateString('nl-NL', { weekday: 'long', day: 'numeric', month: 'long' }).replace(/^./, (c) => c.toUpperCase()))}</b><small>${rel || `<span class="today">Naar vandaag</span>`}</small><input class="fpp-dinp" type="date" value="${ymd(cur)}"></label>
         <button type="button" data-d="1" aria-label="Volgende dag">${chev(-90)}<small></small></button>`;
-      const row = fw.parentElement;
-      fw.previousElementSibling.style.display = 'none'; fw.style.display = 'none';
+      grp.style.display = 'none'; if (fw) fw.style.display = 'none';
       row.parentElement.insertBefore(bar, row);
       $$('[data-d]', bar).forEach((b) => (b.onclick = () => go(plus(+b.dataset.d))));
       $('input', bar).onchange = (e) => { if (e.target.value) go(new Date(e.target.value + 'T12:00')); };
@@ -478,7 +480,7 @@
       fetch(location.pathname + '?date=' + ymd(plus(1)), { credentials: 'same-origin' }).then((r) => r.text()).then((h) => {
         const n = new Set((h.match(/work-orders\/\d+\/show/g) || [])).size;
         $('[data-d="1"] small', bar).textContent = n ? n + (n > 1 ? ' ritten' : ' rit') : '';
-        if (diff === 0 && n && new Date().getHours() >= 15) tomorrowCard(h, n, bar, ymd(plus(1)));
+        if (diff === 0 && new Date().getHours() >= 15) tomorrowCard(h, n, bar, ymd(plus(1)));
       }).catch(() => {});
       if (!$('table tbody tr')) bar.insertAdjacentHTML('afterend', `<div style="text-align:center;color:#666;padding:18px;background:#fff;border:1px solid #e2e5ea;border-radius:14px;margin-bottom:12px">Geen ritten op deze dag</div>`);
     }
@@ -487,6 +489,7 @@
 
   // Avondcheck: wat staat er morgen klaar
   async function tomorrowCard(h, n, bar, ymdT) {
+    if (!n) { bar.insertAdjacentHTML('afterend', `<div class="fpp-card fpp-tmr"><b>Morgen geen ritten</b><a href="?date=${ymdT}">Bekijk morgen</a></div>`); return; }
     const doc = new DOMParser().parseFromString(h, 'text/html');
     const vt = (doc.body.textContent.match(/Vertrektijd:\s*(\d{1,2}:\d{2})/) || [])[1];
     const rows = Array.from(doc.querySelectorAll('table tbody tr')).filter((tr) => tr.querySelectorAll('td').length >= 8);
