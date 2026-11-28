@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Fleetport Plus
 // @namespace    fleetport-plus
-// @version      4.2
+// @version      4.3
 // @description  Compactere weergave + vertraging-hulp voor het Fleetport chauffeursportaal. Verstuurt zelf niets.
 // @match        https://www.fleetport.eu/myadmin/*
 // @updateURL    https://raw.githubusercontent.com/Astro-o7/Fleetport-Plus/main/fleetport-plus.user.js
@@ -32,7 +32,7 @@
   // ---------- status-badge (laat zien dat het script draait, en fouten) ----------
   const fppBadge = document.createElement('div');
   fppBadge.style.cssText = 'position:fixed;right:8px;top:8px;z-index:100001;background:#f28c00;color:#fff;font:600 11px sans-serif;padding:3px 8px;border-radius:10px;opacity:.85';
-  fppBadge.textContent = 'FP+ 4.2';
+  fppBadge.textContent = 'FP+ 4.3';
   (document.body || document.documentElement).appendChild(fppBadge);
   let fppHadErr = false;
   const DOT = 'position:fixed;right:2px;top:2px;z-index:100001;width:10px;height:10px;padding:10px;background:#f28c00;background-clip:content-box;border-radius:50%;opacity:.7';
@@ -1512,61 +1512,49 @@
   }
   } catch (e) { fppErr(e); }
 
-  // ---------- 1f. Beschikbaarheid: één dag tegelijk, grote vakjes ----------
-  // Je tikt nog steeds op Fleetports eigen vakjes en keuzelijsten; het script verbergt alleen de andere dagen.
+  // ---------- 1f. Beschikbaarheid: hun weekrooster, passend op de telefoon ----------
+  // Je tikt op Fleetports eigen vakjes; het script past alleen de weergave aan.
   css(`
-    .fpp-avtabs { display:grid; grid-template-columns:repeat(7, 1fr); gap:4px; margin:8px 0 10px; }
-    .fpp-avtabs button { border:1px solid #e2e5ea; background:#fff; border-radius:12px; padding:6px 0; display:flex; flex-direction:column; align-items:center; color:#1f2937; font:inherit; }
-    .fpp-avtabs button b { font-size:15px; } .fpp-avtabs button small { font-size:11px; color:#666; }
-    .fpp-avtabs button i { display:block; width:70%; height:5px; border-radius:3px; margin-top:4px; background:#e5e7eb; font-style:normal; }
-    .fpp-avtabs button.on { border:2px solid #f28c00; background:#fff7ec; }
-    .fpp-avtabs button.past { opacity:.5; } .fpp-avtabs button.today b { color:#a85a00; }
     .fpp-avt { width:100% !important; table-layout:fixed; }
-    .fpp-avt td, .fpp-avt th { height:46px; }
-    .fpp-avt tr > :first-child { width:76px; font-size:15px; }
-    .fpp-avhelp { font-size:13px; color:#555; margin:0 0 8px; display:flex; gap:10px; flex-wrap:wrap; align-items:center; }
+    .fpp-avt td, .fpp-avt th { padding:2px !important; }
+    .fpp-avt tbody td { height:34px; }
+    .fpp-avt tr > :first-child { width:46px; font-size:12px; text-align:right; padding-right:4px !important; }
+    .fpp-avt thead th { font-size:12px; line-height:1.2; text-align:center; }
+    .fpp-avhelp { font-size:13px; color:#555; margin:8px 0; display:flex; gap:10px; flex-wrap:wrap; align-items:center; }
     .fpp-avhelp span::before { content:''; display:inline-block; width:12px; height:12px; border-radius:3px; margin-right:4px; vertical-align:-1px; border:1px solid #ccc; }
     .fpp-avhelp .g::before { background:#28a745; } .fpp-avhelp .r::before { background:#dc3545; } .fpp-avhelp .w::before { background:#fff; }
-    .fpp-avbar { position:fixed; left:0; right:0; bottom:0; z-index:9998; background:#fff; border-top:1px solid #e2e5ea; padding:10px 12px calc(10px + env(safe-area-inset-bottom)); display:flex; gap:10px; align-items:center; justify-content:flex-end; }
+    .fpp-avbar { position:fixed !important; left:0; right:0; bottom:0; z-index:9998; background:#fff; border-top:1px solid #e2e5ea; padding:10px 12px calc(10px + env(safe-area-inset-bottom)) !important; margin:0 !important; display:flex !important; gap:10px; align-items:center; justify-content:flex-end; }
     .fpp-avbar .msg { flex:1; font-size:14px; font-weight:700; color:#a85a00; }
     body.fpp-hasavbar { padding-bottom:84px; }
+    .fpp-avx { width:100% !important; table-layout:fixed; } .fpp-avx td, .fpp-avx th { padding:2px !important; text-align:center; }
+    .fpp-avx tr > :first-child { width:46px; font-size:12px; text-align:right; }
+    .fpp-avx select { width:100% !important; min-width:0 !important; font-size:12px !important; padding:4px 1px !important; height:auto !important; background-image:none !important; }
   `);
   try {
   if (/\/fleet-driver-pages\/availability/.test(path)) {
-    const tables = $$('table');
-    const grid = tables.find((t) => /\d{1,2}:\d{2}\s*(am|pm)/i.test(txt(t)));
-    const extra = tables.find((t) => /Alternatieve/i.test(txt(t)));
-    const heads = grid ? $$('thead th, tr:first-child th', grid).slice(1, 8) : [];
-    if (grid && heads.length === 7) {
-      grid.classList.add('fpp-avt'); if (extra) extra.classList.add('fpp-avt');
-      // tijdlabels: 8:00am -> 08:00
+    const grid = $$('table').find((t) => /\d{1,2}:\d{2}\s*(am|pm)/i.test(txt(t)));
+    if (grid) {
+      grid.classList.add('fpp-avt');
+      // 8:00am -> 08:00, kop 'Ma 23-11-2026' -> 'Ma' + '23'
       $$('tbody tr > :first-child', grid).forEach((c) => { const m = /(\d{1,2}):(\d{2})\s*(am|pm)/i.exec(txt(c)); if (m) { let h = +m[1] % 12; if (/pm/i.test(m[3])) h += 12; c.textContent = String(h).padStart(2, '0') + ':' + m[2]; } });
-      const dates = heads.map((h) => { const m = /(\d{2})-(\d{2})-(\d{4})/.exec(txt(h)); return m ? new Date(+m[3], +m[2] - 1, +m[1]) : null; });
-      const t0 = new Date(); t0.setHours(0, 0, 0, 0);
-      const col = (k) => $$('tbody tr', grid).map((tr) => tr.children[k + 1]).filter(Boolean);
-      const stateOf = (c) => { const m = /(\d+),\s*(\d+),\s*(\d+)/.exec(getComputedStyle(c).backgroundColor) || []; const r = +m[1], g = +m[2], b = +m[3]; if (r > 230 && g > 230 && b > 230) return 'w'; return g > r ? 'g' : 'r'; };
-      const sumOf = (k) => { const cs = col(k).map(stateOf); const gi = cs.map((x, i) => (x === 'g' ? i : -1)).filter((i) => i >= 0); const lab = (i) => txt($$('tbody tr', grid)[i].children[0]).slice(0, 2).replace(/^0/, ''); return gi.length ? { t: `${lab(gi[0])}–${+lab(gi[gi.length - 1]) + 1}`, c: '#28a745' } : cs.every((x) => x === 'r') ? { t: 'Niet', c: '#dc3545' } : { t: '–', c: '#e5e7eb' }; };
-      const tabs = document.createElement('div'); tabs.className = 'fpp-avtabs';
+      $$('thead th, tr:first-child th', grid).forEach((h) => { const m = /^(\w{2})\s*(\d{2})-\d{2}-\d{4}/.exec(txt(h)); if (m) h.innerHTML = `<b>${m[1]}</b><br>${+m[2]}`; });
       const help = document.createElement('div'); help.className = 'fpp-avhelp';
-      help.innerHTML = '<span class="g">Beschikbaar</span><span class="r">Niet</span><span class="w">Leeg</span><em style="flex-basis:100%;font-style:normal">Tik een vakje om te wisselen. Blok in één keer: tik het begin, dan het einde.</em>';
-      grid.parentElement.insertBefore(tabs, grid); grid.parentElement.insertBefore(help, grid);
-      const st = document.createElement('style'); document.head.appendChild(st);
-      let cur = Math.max(0, dates.findIndex((d) => d && +d === +t0));
-      const draw = () => {
-        tabs.innerHTML = heads.map((h, k) => { const d = dates[k], sm = sumOf(k); return `<button type="button" data-k="${k}" class="${k === cur ? 'on' : ''} ${d && d < t0 ? 'past' : ''} ${d && +d === +t0 ? 'today' : ''}"><b>${esc(txt(h).slice(0, 2))}</b><small>${d ? d.getDate() : ''}</small><i style="background:${sm.c}"></i><small>${esc(sm.t)}</small></button>`; }).join('');
-        $$('button', tabs).forEach((b) => (b.onclick = () => { cur = +b.dataset.k; show(); }));
-      };
-      const show = () => { st.textContent = `.fpp-avt tr > :not(:first-child):not(:nth-child(${cur + 2})) { display:none !important; }`; draw(); };
-      show();
-      // niet-opgeslagen wijzigingen zichtbaar maken, Opslaan altijd onder je duim
-      const snap = () => grid.querySelectorAll('tbody td').length && $$('tbody td', grid).map(stateOf).join('') + '|' + $$('select', extra || document.createElement('div')).map((x) => x.value).join(',');
+      help.innerHTML = '<span class="g">Beschikbaar</span><span class="r">Niet</span><span class="w">Leeg</span><em style="flex-basis:100%;font-style:normal">Tik om te wisselen. Blok in één keer: tik het begin, dan het einde.</em>';
+      grid.parentElement.insertBefore(help, grid);
+      const stateOf = (c) => getComputedStyle(c).backgroundColor;
+      const extra = $$('table').find((t) => /Alternatieve/i.test(txt(t)));
+      if (extra) {
+        extra.classList.add('fpp-avx');
+        $$('tbody tr > :first-child', extra).forEach((c) => { if (/start/i.test(txt(c))) c.textContent = 'Start'; else if (/eind/i.test(txt(c))) c.textContent = 'Eind'; });
+      }
+      const snap = () => $$('tbody td', grid).map(stateOf).join('') + '|' + (extra ? $$('select', extra).map((x) => x.value).join(',') : '');
       const start = snap();
       const save = $$('button').find((b) => /^Opslaan/.test(txt(b)));
       if (save) {
         // de knoppen blijven op hun eigen plek in het formulier; alleen vastgezet onderin beeld
         const bar = save.parentElement; bar.classList.add('fpp-avbar'); bar.insertAdjacentHTML('afterbegin', '<span class="msg"></span>');
         document.body.classList.add('fpp-hasavbar');
-        const upd = () => { $('.msg', bar).textContent = snap() !== start ? 'Wijzigingen nog niet opgeslagen' : ''; draw(); };
+        const upd = () => { $('.msg', bar).textContent = snap() !== start ? 'Nog niet opgeslagen' : ''; };
         new MutationObserver(() => setTimeout(upd, 30)).observe(grid, { attributes: true, subtree: true, attributeFilter: ['class', 'style'] });
         if (extra) extra.addEventListener('change', upd);
       }
