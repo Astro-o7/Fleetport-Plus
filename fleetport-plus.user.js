@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Fleetport Plus
 // @namespace    fleetport-plus
-// @version      4.4
+// @version      4.5
 // @description  Compactere weergave + vertraging-hulp voor het Fleetport chauffeursportaal. Verstuurt zelf niets.
 // @match        https://www.fleetport.eu/myadmin/*
 // @updateURL    https://raw.githubusercontent.com/Astro-o7/Fleetport-Plus/main/fleetport-plus.user.js
@@ -32,7 +32,7 @@
   // ---------- status-badge (laat zien dat het script draait, en fouten) ----------
   const fppBadge = document.createElement('div');
   fppBadge.style.cssText = 'position:fixed;right:8px;top:8px;z-index:100001;background:#f28c00;color:#fff;font:600 11px sans-serif;padding:3px 8px;border-radius:10px;opacity:.85';
-  fppBadge.textContent = 'FP+ 4.4';
+  fppBadge.textContent = 'FP+ 4.5';
   (document.body || document.documentElement).appendChild(fppBadge);
   let fppHadErr = false;
   const DOT = 'position:fixed;right:2px;top:2px;z-index:100001;width:10px;height:10px;padding:10px;background:#f28c00;background-clip:content-box;border-radius:50%;opacity:.7';
@@ -1173,14 +1173,14 @@
 
   // Formuleringen in eigen woorden: korte titel, opmerking in de ik-vorm
   const CAUSES = {
-    ov: [['Vertraging bus', 'De bus had vertraging, stond te wachten bij de halte'], ['Vertraging trein', 'De trein had vertraging, dus kwam ik N minuten later aan'], ['Bus viel uit', 'Bus kwam niet door storingen, dus moest wachten op de volgende bus'], ['Bus eerder dan gepland', 'Bus gemist, hij reed sneller dan zn geplande tijd'], ['Bus gemist', 'Had de bus gemist, dus moest wachten op de volgende'], ['Verslapen', 'Ben door mn wekker heen geslapen, dus neem de volgende optie qua ov']],
-    rijden: [['File', 'Ik had file onderweg, waardoor ik N minuten vertraging kreeg'], ['Wegwerkzaamheden', 'Er waren wegwerkzaamheden onderweg, waardoor ik N minuten vertraging kreeg'], ['Ongeluk op de weg', 'Er was een ongeluk op de snelweg, waardoor ik in de file stond'], ['Afslag gemist', 'Had de afslag gemist, dus moest omrijden']],
+    ov: [['Vertraging bus', 'De bus had vertraging, stond te wachten bij de halte'], ['Vertraging trein', 'De trein had vertraging, dus kwam ik later aan'], ['Bus viel uit', 'Bus kwam niet door storingen, dus moest wachten op de volgende bus'], ['Bus eerder dan gepland', 'Bus gemist, hij reed sneller dan zn geplande tijd'], ['Bus gemist', 'Had de bus gemist, dus moest wachten op de volgende'], ['Verslapen', 'Ben door mn wekker heen geslapen, dus neem de volgende optie qua ov']],
+    rijden: [['File', 'Ik had file onderweg, waardoor ik later aankwam'], ['Wegwerkzaamheden', 'Er waren wegwerkzaamheden onderweg, waardoor ik later aankwam'], ['Ongeluk op de weg', 'Er was een ongeluk op de snelweg, waardoor ik in de file stond'], ['Afslag gemist', 'Had de afslag gemist, dus moest omrijden']],
     stop: [['Auto nog niet klaar', 'De medewerkers moesten de auto nog halen dus ik moest wachten'], ['Inname deed langzaam', 'Ik moest wachten bij de inname locatie totdat er iemand kwam helpen'], ['Sleutels niet te vinden', 'Het bedrijf kon de sleutels niet vinden, dus moest wachten'], ['Locatie nog dicht', 'De locatie ging pas later open, dus moest wachten']],
   };
   function computeDelays(plan, times, tasks) {
     // times: { 'a<i>': min, 'v<i>': min, home: min }; tasks: [{tid,k,a,b,pct}]
     const out = []; tasks = tasks || [];
-    const add = (ride, title, detail, a, b, type) => { const m = b - a; if (m >= 10) out.push({ tid: ride.tid, plate: ride.plate, title, detail: detail.replace('N minuten', m + ' minuten'), start: hhmm(a), end: hhmm(b), min: m, type, sort: a }); };
+    const add = (ride, title, detail, a, b, type) => { const m = b - a; if (m >= 10) out.push({ tid: ride.tid, plate: ride.plate, title, detail, start: hhmm(a), end: hhmm(b), min: m, type, sort: a }); };
     let depPrev = plan.vertrek; // vertrek uit planning voor de eerste OV-reis
     let legIdx = 0;
     plan.stops.forEach((s, si) => {
@@ -1193,7 +1193,7 @@
         const actual = arr - depPrev - tdur, over = actual - leg.planned;
         if (over >= 10) {
           const c = CAUSES[leg.type === 'ov' ? 'ov' : 'rijden'][0];
-          add(leg.ride, leg.type === 'ov' ? 'Vertraging OV' : c[0], leg.type === 'ov' ? 'Het OV had vertraging, dus kwam ik N minuten later aan' : c[1], depPrev + leg.planned + tdur, arr, leg.type === 'ov' ? 'ov' : 'rijden');
+          add(leg.ride, leg.type === 'ov' ? 'Vertraging OV' : c[0], leg.type === 'ov' ? 'Het OV had vertraging, dus kwam ik later aan' : c[1], depPrev + leg.planned + tdur, arr, leg.type === 'ov' ? 'ov' : 'rijden');
         }
       }
       if (arr != null && dep != null) {
@@ -1209,7 +1209,7 @@
     const last = plan.legs.find((l) => l.type === 'terug');
     if (last && times.home != null && depPrev != null) {
       const actual = times.home - depPrev;
-      if (actual - last.planned >= 10) add(last.ride, 'Vertraging OV terug', 'Het OV terug had vertraging, dus was ik N minuten later thuis', depPrev + last.planned, times.home, 'ov');
+      if (actual - last.planned >= 10) add(last.ride, 'Vertraging OV terug', 'Het OV terug had vertraging, dus was ik later thuis', depPrev + last.planned, times.home, 'ov');
     }
     tasks.forEach((t) => {
       const ride = (plan.legs.find((l) => l.ride.tid === t.tid) || {}).ride; if (!ride) return;
@@ -1268,7 +1268,7 @@
       }));
       $$('[data-c]', sh).forEach((ch) => ch.addEventListener('click', () => {
         const [k, j] = ch.dataset.c.split(':').map(Number); const c = CAUSES[res[k].type][j];
-        $(`[data-t="${k}"]`, sh).value = c[0]; $(`[data-d="${k}"]`, sh).value = c[1].replace('N minuten', res[k].min + ' minuten');
+        $(`[data-t="${k}"]`, sh).value = c[0]; $(`[data-d="${k}"]`, sh).value = c[1];
       }));
       const none = $('[data-none]', sh);
       if (none) none.onclick = () => { localStorage.setItem('fpp-dqs-' + dayStr, '1'); sh.remove(); window.dispatchEvent(new Event('fpp-refresh')); toast(`${I.check} Dag afgerond`); };
@@ -2034,7 +2034,7 @@
           }));
           $$('[data-q]', qb).forEach((b) => (b.onclick = () => {
             const q = queue[+b.dataset.q];
-            s.value = q.start; e.value = q.end; c12.checked = false; t.value = q.title; d.value = q.detail;
+            s.value = q.start; e.value = q.end; c12.checked = false; t.value = q.title; d.value = String(q.detail || '').replace(/,?\s*(waardoor ik )?\d+ minuten( vertraging kreeg| later)?/g, (m0) => (/later/.test(m0) ? ' later' : '')).replace(/\s{2,}/g, ' ').trim();
             calc(); $('#fpp-go', panel).click();
             q.done = true;
             const left = queue.filter((x) => !x.done);
