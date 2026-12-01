@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Fleetport Plus
 // @namespace    fleetport-plus
-// @version      4.3
+// @version      4.4
 // @description  Compactere weergave + vertraging-hulp voor het Fleetport chauffeursportaal. Verstuurt zelf niets.
 // @match        https://www.fleetport.eu/myadmin/*
 // @updateURL    https://raw.githubusercontent.com/Astro-o7/Fleetport-Plus/main/fleetport-plus.user.js
@@ -32,7 +32,7 @@
   // ---------- status-badge (laat zien dat het script draait, en fouten) ----------
   const fppBadge = document.createElement('div');
   fppBadge.style.cssText = 'position:fixed;right:8px;top:8px;z-index:100001;background:#f28c00;color:#fff;font:600 11px sans-serif;padding:3px 8px;border-radius:10px;opacity:.85';
-  fppBadge.textContent = 'FP+ 4.3';
+  fppBadge.textContent = 'FP+ 4.4';
   (document.body || document.documentElement).appendChild(fppBadge);
   let fppHadErr = false;
   const DOT = 'position:fixed;right:2px;top:2px;z-index:100001;width:10px;height:10px;padding:10px;background:#f28c00;background-clip:content-box;border-radius:50%;opacity:.7';
@@ -1780,6 +1780,28 @@
     if (isSign) throw 'sign';
     const input = $('input[type=file]');
     const fwd = $('a[href*="wizard_command=forward"]');
+    // Uploads volgen: een klein stukje code in de pagina telt lopende POST-verzoeken met een bestand.
+    // Zo weten we zeker dat Fleetport de foto heeft ontvangen voordat er verder wordt gegaan.
+    const root = document.documentElement;
+    if (input && !root.dataset.fppHook) {
+      const sc = document.createElement('script');
+      sc.textContent = `(function(){var r=document.documentElement;r.dataset.fppHook='1';r.dataset.fppUp='0';
+        function up(d){r.dataset.fppUp=String(Math.max(0,(+r.dataset.fppUp||0)+d));}
+        function isFile(b){try{return b&&(b instanceof FormData||b instanceof Blob);}catch(e){return false;}}
+        var X=XMLHttpRequest.prototype,o=X.open,s=X.send;
+        X.open=function(m){this.__fpp=/post|put/i.test(m);return o.apply(this,arguments);};
+        X.send=function(b){if(this.__fpp&&isFile(b)){var x=this;up(1);x.addEventListener('loadend',function(){up(-1);if(x.status>=200&&x.status<400)r.dataset.fppOk=Date.now();else r.dataset.fppErr=Date.now();});}return s.apply(this,arguments);};
+        if(window.fetch){var f=window.fetch;window.fetch=function(u,i){if(i&&/post|put/i.test(i.method||'')&&isFile(i.body)){up(1);return f.apply(this,arguments).then(function(res){up(-1);if(res.ok)r.dataset.fppOk=Date.now();else r.dataset.fppErr=Date.now();return res;},function(e){up(-1);r.dataset.fppErr=Date.now();throw e;});}return f.apply(this,arguments);};}
+      })();`;
+      (document.head || root).appendChild(sc); sc.remove();
+    }
+    const hooked = () => root.dataset.fppHook === '1';
+    const uploading = () => +(root.dataset.fppUp || 0) > 0;
+    // nooit verder (ook niet met je eigen tik) zolang er nog een foto onderweg is
+    document.addEventListener('click', (e) => {
+      const a = e.target.closest && e.target.closest('a[href*="wizard_command=forward"]');
+      if (a && uploading()) { e.preventDefault(); e.stopPropagation(); toast('Foto wordt nog geüpload. Even wachten, dan Verder.', 3000); }
+    }, true);
     const plate = txt($$('a').find((a) => /work-orders\/\d+\/show/.test(a.href)));
     const AUTO = localStorage.getItem('fpp-auto') !== '0'; // standaard aan
     css(`
@@ -1797,7 +1819,7 @@
       const d = document.createElement('div'); d.className = 'fpp-dock';
       d.innerHTML = `<button type="button" style="justify-content:center;background:#1f2937">Verder ${I.chev.replace('<svg', '<svg style="transform:rotate(-90deg)"')}</button>`;
       document.body.appendChild(d); document.body.classList.add('fpp-has-dock');
-      $('button', d).onclick = () => fwd.click();
+      $('button', d).onclick = () => { if (uploading()) { toast('Foto wordt nog geüpload. Even wachten, dan Verder.', 3000); return; } fwd.click(); };
     }
 
     // Check-stappen (Ja / Nee / Nvt): grote knoppen, na antwoord automatisch verder
@@ -1849,18 +1871,25 @@
       const visibleMarks = () => $$('*', group).filter((x) => x.offsetParent !== null && ((x.children.length === 0 && /[\u{E000}-\u{F8FF}\u{F0000}-\u{FFFFD}]/u.test(x.textContent)) || x.tagName === 'IMG')).length;
       // na een upload (door jou of het script): wachten op bevestiging van Fleetport, dan verder
       function watchUpload(st, onOk) {
-        const before = visibleMarks(), t0 = Date.now();
+        const t0 = Date.now(), before = visibleMarks();
+        let seen = false;
         const iv = setInterval(() => {
-          if (visibleMarks() > before) {
-            clearInterval(iv);
-            if (onOk) onOk();
-            st.innerHTML = `<span class="fpp-ok">${I.check} Geüpload.</span> ${AUTO ? 'Volgende stap…' : 'Tik Verder.'}`;
-            goNext(700);
-          } else if (Date.now() - t0 > 10000 && !st.dataset.hint) {
-            st.dataset.hint = '1';
-            st.textContent = 'Staat de foto erin? Dan kun je ook zelf op Verder tikken.';
-          } else if (Date.now() - t0 > 45000) clearInterval(iv);
-        }, 400);
+          if (hooked()) {
+            if (uploading()) { seen = true; st.textContent = 'Uploaden… niet op Verder tikken'; return; }
+            const ok = +(root.dataset.fppOk || 0), err = +(root.dataset.fppErr || 0);
+            if (err > t0 && err >= ok) { clearInterval(iv); st.innerHTML = '<span class="fpp-warn">Upload mislukt. Maak de foto opnieuw.</span>'; return; }
+            if (ok > t0 && seen) {
+              clearInterval(iv);
+              if (onOk) onOk();
+              // pas door als ook de foto zichtbaar in de lijst staat
+              const wait = setInterval(() => { if (visibleMarks() > before || Date.now() - ok > 4000) { clearInterval(wait); st.innerHTML = `<span class="fpp-ok">${I.check} Geüpload.</span> ${AUTO ? 'Volgende stap…' : 'Tik Verder.'}`; goNext(1200); } }, 300);
+              return;
+            }
+          }
+          // zonder bevestiging nooit vanzelf door
+          if (Date.now() - t0 > 4000 && !st.dataset.hint) { st.dataset.hint = '1'; st.textContent = 'Check of de foto in de lijst staat en tik dan zelf Verder.'; }
+          if (Date.now() - t0 > 120000) clearInterval(iv);
+        }, 300);
       }
 
       const banner = document.createElement('div');
@@ -1880,7 +1909,7 @@
           input.addEventListener('change', () => { if (input.files && input.files.length) { st.textContent = 'Uploaden…'; watchUpload(st); } });
           return;
         }
-        if (rec.uploaded) { banner.innerHTML = `${head}${I.check} <b>${esc(label)}</b> is al geplaatst.`; bindAuto(banner); goNext(800); return; }
+        if (rec.uploaded) { banner.innerHTML = `${head}${I.check} <b>${esc(label)}</b> is eerder geplaatst. Staat hij in de lijst? Tik dan Verder.`; bindAuto(banner); return; }
         const u = URL.createObjectURL(rec.blob);
         banner.innerHTML = `${head}<img src="${u}" style="width:100%;max-height:220px;object-fit:cover;border-radius:8px">
           <div id="fpp-st" style="margin-top:4px">Foto wordt geplaatst…</div>`;
