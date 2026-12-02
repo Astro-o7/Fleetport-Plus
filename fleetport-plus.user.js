@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Fleetport Plus
 // @namespace    fleetport-plus
-// @version      4.5
+// @version      4.6
 // @description  Compactere weergave + vertraging-hulp voor het Fleetport chauffeursportaal. Verstuurt zelf niets.
 // @match        https://www.fleetport.eu/myadmin/*
 // @updateURL    https://raw.githubusercontent.com/Astro-o7/Fleetport-Plus/main/fleetport-plus.user.js
@@ -32,7 +32,7 @@
   // ---------- status-badge (laat zien dat het script draait, en fouten) ----------
   const fppBadge = document.createElement('div');
   fppBadge.style.cssText = 'position:fixed;right:8px;top:8px;z-index:100001;background:#f28c00;color:#fff;font:600 11px sans-serif;padding:3px 8px;border-radius:10px;opacity:.85';
-  fppBadge.textContent = 'FP+ 4.5';
+  fppBadge.textContent = 'FP+ 4.6';
   (document.body || document.documentElement).appendChild(fppBadge);
   let fppHadErr = false;
   const DOT = 'position:fixed;right:2px;top:2px;z-index:100001;width:10px;height:10px;padding:10px;background:#f28c00;background-clip:content-box;border-radius:50%;opacity:.7';
@@ -216,7 +216,7 @@
   const FLAGS = [
     { k: 'laden', label: 'Opladen', icon: () => I.plug, cls: 'g', re: /\b(op)?laden\b|laadpaal|laadkabel|\bladen tot\b|accu|batterij|lading|\d{2,3}\s?%/i },
     { k: 'was', label: 'Wasstraat', icon: () => I.wash, cls: 'b', re: /wasstraat|wassen|\bwas(beurt|sen)?\b|car ?wash|schoonmaken|reinigen|stofzuigen/i },
-    { k: 'tank', label: 'Tanken', icon: () => I.pump, cls: 'o', re: /\btank(en|beurt)?\b|voltanken|vol tanken|volle tank|bijtanken|brandstof\b|tankpas/i },
+    { k: 'tank', label: 'Tanken', icon: () => I.pump, cls: 'o', re: /tank(en|t|beurt)?\b|getankt|vol ?tanken|volle tank|tank vol|brandstof\b|tankpas|benzine bij|diesel bij/i },
   ];
   const flagsOf = (text) => FLAGS.filter((f) => f.re.test(text || ''));
   // opdracht-taken: [naam, icoon, startlabel, klaarlabel]
@@ -249,8 +249,13 @@
   //  - met laden/tanken/wassen in de instructies: vraag voor Ask Maps gaat naar je klembord en Maps opent
   const navUrl = (to) => 'https://www.google.com/maps/dir/?api=1&travelmode=driving&dir_action=navigate&destination=' + encodeURIComponent(to);
   function askPrompt(to, ordered) {
-    const what = ordered.map((k) => (k === 'laden' ? 'opladen bij een Fastned-snellader' : k === 'tank' ? 'tanken' : 'door een wasstraat')).join(', daarna ');
-    return `Navigeer me van mijn huidige locatie naar ${to}. Onderweg moet ik ${what}. Kies stops zo dicht mogelijk bij de bestemming met zo min mogelijk omrijden en zet ze in deze volgorde in de route.`;
+    const has = (k) => ordered.includes(k);
+    const parts = [];
+    if (has('laden')) parts.push('Ik moet opladen bij een Fastned-snellader.');
+    if (has('tank') && has('was')) parts.push('Ik moet tanken en door een wasstraat. Is er een tankstation met een wasstraat erbij? Dan wil ik daar allebei in één stop doen. Is dat er niet langs de route, geef dan de beste losse opties: eerst tanken, dan de wasstraat.');
+    else if (has('tank')) parts.push('Ik moet tanken. Geef de beste tankstations langs de route.');
+    else if (has('was')) parts.push('Ik moet door een wasstraat. Geef de beste wasstraten langs de route.');
+    return `Navigeer me van mijn huidige locatie naar ${to}. ${parts.join(' ')} Kies stops zo dicht mogelijk bij de bestemming met zo min mogelijk omrijden en zet ze in de route.`;
   }
   function toast(msg, ms, actionLabel, action) {
     const old = $('.fpp-toast'); if (old) old.remove();
