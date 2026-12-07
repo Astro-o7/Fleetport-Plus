@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Fleetport Plus
 // @namespace    fleetport-plus
-// @version      4.6
+// @version      4.7
 // @description  Compactere weergave + vertraging-hulp voor het Fleetport chauffeursportaal. Verstuurt zelf niets.
 // @match        https://www.fleetport.eu/myadmin/*
 // @updateURL    https://raw.githubusercontent.com/Astro-o7/Fleetport-Plus/main/fleetport-plus.user.js
@@ -32,7 +32,7 @@
   // ---------- status-badge (laat zien dat het script draait, en fouten) ----------
   const fppBadge = document.createElement('div');
   fppBadge.style.cssText = 'position:fixed;right:8px;top:8px;z-index:100001;background:#f28c00;color:#fff;font:600 11px sans-serif;padding:3px 8px;border-radius:10px;opacity:.85';
-  fppBadge.textContent = 'FP+ 4.6';
+  fppBadge.textContent = 'FP+ 4.7';
   (document.body || document.documentElement).appendChild(fppBadge);
   let fppHadErr = false;
   const DOT = 'position:fixed;right:2px;top:2px;z-index:100001;width:10px;height:10px;padding:10px;background:#f28c00;background-clip:content-box;border-radius:50%;opacity:.7';
@@ -218,14 +218,17 @@
     { k: 'was', label: 'Wasstraat', icon: () => I.wash, cls: 'b', re: /wasstraat|wassen|\bwas(beurt|sen)?\b|car ?wash|schoonmaken|reinigen|stofzuigen/i },
     { k: 'tank', label: 'Tanken', icon: () => I.pump, cls: 'o', re: /tank(en|t|beurt)?\b|getankt|vol ?tanken|volle tank|tank vol|brandstof\b|tankpas|benzine bij|diesel bij/i },
   ];
-  const flagsOf = (text) => FLAGS.filter((f) => f.re.test(text || ''));
+  // Een opdracht telt alleen als die niet ontkend wordt: 'niet tanken zonder overleg', 'geen wasstraat' tellen niet.
+  const NEG = /\b(niet|geen|nooit|zonder overleg|alleen (na|in) overleg|na overleg|hoeft niet|niet nodig)\b/i;
+  const hits = (f, text) => String(text || '').split(/[.;!?\n]|,|\bmaar\b/i).some((c) => f.re.test(c) && !NEG.test(c));
+  const flagsOf = (text) => FLAGS.filter((f) => hits(f, text));
   // opdracht-taken: [naam, icoon, startlabel, klaarlabel]
   const TASKS = {
     laden: ['Laden', () => I.plug, 'Start laden (Fastned)', 'Klaar met laden'],
     tank: ['Tanken', () => I.pump, 'Start tanken', 'Klaar met tanken'],
     was: ['Wasstraat', () => I.wash, 'Start wasstraat', 'Klaar met wassen'],
   };
-  const taskKinds = (card) => ['laden', 'tank', 'was'].filter((k) => (card.fppNotes || []).some((n) => FLAGS.find((f) => f.k === k).re.test(n.text)));
+  const taskKinds = (card) => ['laden', 'tank', 'was'].filter((k) => (card.fppNotes || []).some((n) => hits(FLAGS.find((f) => f.k === k), n.text)));
   const pctOf = (card) => { const m = (card.fppNotes || []).map((n) => /(\d{2,3})\s?(%|procent)/i.exec(n.text)).find(Boolean); return m ? m[1] : ''; };
   css(`
     .fpp-flags { display:flex; gap:6px; flex-wrap:wrap; margin:10px 0 0; }
@@ -279,7 +282,7 @@
   }
   function updateRouteAction(card) {
     const a = $('.fpp-act-route', card); if (!a || !card.fppRoute) return;
-    const kinds = ['laden', 'tank', 'was'].filter((k) => FLAGS.find((f) => f.k === k && (card.fppNotes || []).some((n) => f.re.test(n.text))));
+    const kinds = ['laden', 'tank', 'was'].filter((k) => FLAGS.find((f) => f.k === k && (card.fppNotes || []).some((n) => hits(f, n.text))));
     if (kinds.length) {
       a.classList.add('fpp-hot');
       a.href = 'https://www.google.com/maps/@?api=1&map_action=map';
@@ -305,7 +308,7 @@
     const notes = card.fppNotes || [];
     const box = $('.fpp-notes-box', card); if (!box) return;
     const hit = {}; notes.forEach((n) => flagsOf(n.text).forEach((f) => { hit[f.k] = f; }));
-    const shown = notes.filter((n) => n.always || flagsOf(n.text).length);
+    const shown = notes.filter((n) => n.always || FLAGS.some((f) => f.re.test(n.text))); // ook 'niet tanken' blijft zichtbaar
     box.innerHTML = `${Object.keys(hit).length ? `<div class="fpp-flags">${FLAGS.filter((f) => hit[f.k]).map((f) => `<span class="fpp-flag ${f.cls}">${f.icon()}${f.label}</span>`).join('')}</div>` : ''}
       ${shown.length ? `<div class="fpp-notes">${shown.map((n) => `<div class="fpp-note ${n.src === 'Fleetdriver-instructie' || flagsOf(n.text).length ? '' : 'info'}">${n.src === 'Fleetdriver-instructie' || flagsOf(n.text).length ? I.alert : I.doc}<div><b>${esc(n.src)}</b>${markFlags(n.text)}</div></div>`).join('')}</div>` : ''}`;
 
@@ -1105,7 +1108,7 @@
         });
         // kleine indicatoren in de kop als de rit dicht is
         const mini = $('.fpp-mini', r.c);
-        const kinds = FLAGS.filter((f) => (r.c.fppNotes || []).some((nn) => f.re.test(nn.text)));
+        const kinds = FLAGS.filter((f) => (r.c.fppNotes || []).some((nn) => hits(f, nn.text)));
         if (mini) mini.innerHTML = kinds.map((f) => f.icon()).join('');
       });
 
