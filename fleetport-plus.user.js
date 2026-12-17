@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Fleetport Plus
 // @namespace    fleetport-plus
-// @version      4.7
+// @version      4.8
 // @description  Compactere weergave + vertraging-hulp voor het Fleetport chauffeursportaal. Verstuurt zelf niets.
 // @match        https://www.fleetport.eu/myadmin/*
 // @updateURL    https://raw.githubusercontent.com/Astro-o7/Fleetport-Plus/main/fleetport-plus.user.js
@@ -32,7 +32,7 @@
   // ---------- status-badge (laat zien dat het script draait, en fouten) ----------
   const fppBadge = document.createElement('div');
   fppBadge.style.cssText = 'position:fixed;right:8px;top:8px;z-index:100001;background:#f28c00;color:#fff;font:600 11px sans-serif;padding:3px 8px;border-radius:10px;opacity:.85';
-  fppBadge.textContent = 'FP+ 4.7';
+  fppBadge.textContent = 'FP+ 4.8';
   (document.body || document.documentElement).appendChild(fppBadge);
   let fppHadErr = false;
   const DOT = 'position:fixed;right:2px;top:2px;z-index:100001;width:10px;height:10px;padding:10px;background:#f28c00;background-clip:content-box;border-radius:50%;opacity:.7';
@@ -1141,8 +1141,10 @@
     .fpp-res { background:#fff; border-radius:14px; padding:12px; margin:10px 0; border-left:5px solid #c62828; }
     .fpp-res input, .fpp-res textarea { width:100%; box-sizing:border-box; border:1px solid #e2e5ea; border-radius:8px; padding:6px 8px; font-size:14px; margin-top:4px; font-family:inherit; }
     .fpp-res .when { font-weight:800; font-size:16px; }
+    .fpp-res.off { border-left-color:#c9ced6; background:#f3f4f6; color:#666; } .fpp-res.off .when { font-size:14px; }
+    .fpp-res .fpp-chip { flex:none; }
     .fpp-bar { position:fixed; left:0; right:0; bottom:0; display:flex; gap:8px; padding:10px 14px; background:#fff; box-shadow:0 -2px 10px rgba(0,0,0,.08); z-index:100001; }
-    .fpp-bar button, .fpp-bar label { flex:1; padding:13px 6px; border-radius:12px; border:0; font-weight:700; font-size:14px; text-align:center; background:#eef0f3; color:#1f2937; }
+    .fpp-bar button, .fpp-bar label, .fpp-bar a { flex:1; padding:13px 6px; border-radius:12px; border:0; font-weight:700; font-size:14px; text-align:center; background:#eef0f3; color:#1f2937; }
     .fpp-bar .pri { background:#f28c00; color:#fff; }
   `);
 
@@ -1232,6 +1234,9 @@
   function openDelaySheet(cards, vertrek, planTotal, dayStr, dayPlan) {
     const plan = buildPlan(cards, vertrek, planTotal, dayPlan);
     const KEY = 'fpp-times-' + dayStr;
+    let skipSet = new Set(); try { skipSet = new Set(JSON.parse(localStorage.getItem('fpp-skipd-' + dayStr) || '[]')); } catch (e) {}
+    const skipKey = (r) => `${r.tid}|${r.type}|${r.start}`;
+    const skipped = (r) => skipSet.has(skipKey(r));
     let times = {}; try { times = JSON.parse(localStorage.getItem(KEY) || '{}'); } catch (e) {}
     // automatisch vastgelegde tijden aanvullen waar nog niets staat
     let evs = {}; try { evs = JSON.parse(localStorage.getItem('fpp-ev-' + dayStr) || '{}'); } catch (e) {}
@@ -1264,11 +1269,21 @@
         ${stopsHtml}
         ${back ? `<div class="fpp-leg">${I.train} OV terug · gepland ${back.planned} min</div><div class="fpp-dstop"><div class="ttl">Thuis</div><div class="fpp-times"><label>Aangekomen<input type="time" data-k="home" value="${times.home != null ? hhmm(times.home) : ''}"></label></div></div>` : ''}
         <h3 style="margin-top:18px">${res.length ? `${res.length} vertraging${res.length > 1 ? 'en' : ''}` : 'Geen vertragingen van 10+ min'}</h3>
-        ${res.map((r, k) => `<div class="fpp-res"><div class="when">${r.start}–${r.end} · ${r.min} min</div><div style="font-size:12px;color:#888">Rit ${esc(r.plate)}</div>
+        ${res.map((r, k) => skipped(r) ? `<div class="fpp-res off"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><span><span class="when">${r.start}–${r.end}</span> · ${esc(r.title)}<br><small>Overgeslagen: al zelf ingevuld</small></span><button class="fpp-chip" data-skip="${k}" type="button">Toch meenemen</button></div></div>`
+          : `<div class="fpp-res"><div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px"><div><div class="when">${r.start}–${r.end} · ${r.min} min</div><div style="font-size:12px;color:#888">Rit ${esc(r.plate)}</div></div><button class="fpp-chip" data-skip="${k}" type="button">Al ingevuld</button></div>
           ${CAUSES[r.type] ? `<div class="fpp-chips">${CAUSES[r.type].map((c, j) => `<span class="fpp-chip" data-c="${k}:${j}">${esc(c[0])}</span>`).join('')}</div>` : ''}
           <input data-t="${k}" value="${esc(r.title)}"><textarea data-d="${k}" rows="3">${esc(r.detail)}</textarea></div>`).join('')}
-        <div class="fpp-bar">${res.length ? '<button class="pri" data-go>Klaarzetten in Fleetport</button>' : '<button class="pri" data-none>Klaar, geen vertragingen</button>'}</div>`;
+        <div class="fpp-bar">${res.some((r) => !skipped(r)) ? `<button class="pri" data-go>${res.filter((r) => !skipped(r)).length} klaarzetten in Fleetport</button>` : `<button class="pri" data-none>${res.length ? 'Klaar, alles al ingevuld' : 'Klaar, geen vertragingen'}</button>`}</div>`;
       $('[data-x]', sh).onclick = () => sh.remove();
+      // 'Al ingevuld': overslaan (onthouden per dag), tik nogmaals om toch mee te nemen
+      $$('[data-skip]', sh).forEach((b) => (b.onclick = () => {
+        $$('[data-t]', sh).forEach((x) => { res[+x.dataset.t].title = x.value; });
+        $$('[data-d]', sh).forEach((x) => { res[+x.dataset.d].detail = x.value; });
+        const r = res[+b.dataset.skip], k = skipKey(r);
+        if (skipSet.has(k)) skipSet.delete(k); else skipSet.add(k);
+        try { localStorage.setItem('fpp-skipd-' + dayStr, JSON.stringify([...skipSet])); } catch (e) {}
+        render();
+      }));
       $$('input[data-k]', sh).forEach((inp) => inp.addEventListener('change', () => {
         const v = toMin(inp.value); if (v == null) delete times[inp.dataset.k]; else times[inp.dataset.k] = v;
         try { localStorage.setItem(KEY, JSON.stringify(times)); } catch (e) {}
@@ -1284,8 +1299,8 @@
       if (go) go.onclick = () => {
         $$('[data-t]', sh).forEach((x) => { res[+x.dataset.t].title = x.value; });
         $$('[data-d]', sh).forEach((x) => { res[+x.dataset.d].detail = x.value; });
-        const byT = {}; res.forEach((r) => { (byT[r.tid] = byT[r.tid] || []).push(r); });
-        Object.keys(byT).forEach((tid) => { try { localStorage.setItem('fpp-q-' + tid, JSON.stringify(byT[tid])); } catch (e) {} });
+        const byT = {}; res.forEach((r) => { byT[r.tid] = byT[r.tid] || []; if (!skipped(r)) byT[r.tid].push(r); });
+        Object.keys(byT).forEach((tid) => { try { if (byT[tid].length) localStorage.setItem('fpp-q-' + tid, JSON.stringify(byT[tid])); else localStorage.removeItem('fpp-q-' + tid); } catch (e) {} });
         sh.remove();
         localStorage.setItem('fpp-dqs-' + dayStr, '1');
         cards.forEach((c) => renderQueueBadge(c));
@@ -1305,12 +1320,30 @@
     b.textContent = q.filter((x) => !x.done).length || '';
     if (!b.textContent) b.remove();
   }
+  // Lijstje klaargezette vertragingen van één rit, met 'Al ingevuld' per stuk
+  function openQueueList(card) {
+    const key = 'fpp-q-' + card.dataset.tid;
+    const sh = document.createElement('div'); sh.className = 'fpp-sheet';
+    const draw = () => {
+      let q = []; try { q = JSON.parse(localStorage.getItem(key) || '[]'); } catch (e) {}
+      const a = $$('a', card).find((x) => /\/delays$/.test(x.href));
+      sh.innerHTML = `<div style="display:flex;justify-content:space-between;align-items:center"><h3>Klaargezet</h3><button data-x style="background:none;border:0;width:40px;height:40px;color:#1f2937">${I.close}</button></div>
+        ${q.map((x, k) => `<div class="fpp-res ${x.done ? 'off' : ''}"><div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><span><span class="when">${esc(x.start)}–${esc(x.end)}</span> · ${esc(x.title)}${x.done ? '<br><small>Ingevuld</small>' : ''}</span><button class="fpp-chip" data-k="${k}" type="button">${x.done ? 'Toch nog invullen' : 'Al ingevuld'}</button></div></div>`).join('')}
+        ${a && q.some((x) => !x.done) ? `<div class="fpp-bar"><a class="pri" href="${esc(a.href)}" style="text-align:center;text-decoration:none">Invullen in Fleetport</a></div>` : ''}`;
+      $('[data-x]', sh).onclick = () => { sh.remove(); renderQueueBadge(card); window.dispatchEvent(new Event('fpp-refresh')); };
+      $$('[data-k]', sh).forEach((b) => (b.onclick = () => { q[+b.dataset.k].done = !q[+b.dataset.k].done; try { localStorage.setItem(key, JSON.stringify(q)); } catch (e) {} draw(); renderQueueBadge(card); window.dispatchEvent(new Event('fpp-refresh')); }));
+    };
+    draw(); document.body.appendChild(sh);
+  }
   function renderQueueHead(card) {
     let n = 0; try { n = JSON.parse(localStorage.getItem('fpp-q-' + card.dataset.tid) || '[]').filter((x) => !x.done).length; } catch (e) {}
     const t1 = $('.fpp-head .t1', card); if (!t1) return;
     let b = $('.fpp-qh', t1);
     if (!n) { if (b) b.remove(); return; }
-    if (!b) { b = document.createElement('span'); b.className = 'fpp-qh'; b.title = 'Vertragingen klaargezet'; t1.insertBefore(b, t1.children[1] || null); }
+    if (!b) {
+      b = document.createElement('span'); b.className = 'fpp-qh'; b.title = 'Vertragingen klaargezet'; t1.insertBefore(b, t1.children[1] || null);
+      b.addEventListener('click', (e) => { e.preventDefault(); e.stopPropagation(); openQueueList(card); });
+    }
     b.textContent = n;
   }
 
